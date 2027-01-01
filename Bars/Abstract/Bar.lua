@@ -63,6 +63,16 @@ function BarMixin:Init(config, parent, frameLevel)
     self.Border:SetVertexColor(0, 0, 0)
     self.Border:Hide()
 
+    -- CASTBAR STYLE
+    self.CastbarBackground = Frame:CreateTexture(nil, "BACKGROUND")
+    self.CastbarBackground:SetPoint("TOPLEFT", self.BackgroundFrame, "TOPLEFT", -1, 1)
+    self.CastbarBackground:SetPoint("BOTTOMRIGHT", self.BackgroundFrame, "BOTTOMRIGHT", 1, -1)
+    self.CastbarBackground:Hide()
+    -- Above the ticks
+    self.CastbarBorder = self.BorderFrame:CreateTexture(nil, "OVERLAY", nil, 1)
+    self.CastbarBorder:SetAllPoints()
+    self.CastbarBorder:Hide()
+
     -- TEXT FRAME
     self.TextFrame = CreateFrame("Frame", nil, Frame)
     self.TextFrame:SetAllPoints()
@@ -74,6 +84,11 @@ function BarMixin:Init(config, parent, frameLevel)
     self.TextValue:SetFormattedText("")
 
     -- STATE
+    self._maskAttached = true
+    self._snapToValue = true
+    Frame:HookScript("OnShow", function()
+        self._snapToValue = true
+    end)
     self.smoothEnabled = false
     self.fasterUpdates = false
 
@@ -363,6 +378,11 @@ function BarMixin:UpdateDisplay(layoutName, force)
 
     self.StatusBar:SetMinMaxValues(0, max, (data.smoothProgress == nil and defaults.smoothProgress or data.smoothProgress) and Enum.StatusBarInterpolation.ExponentialEaseOut or nil)
     self.StatusBar:SetValue(current, (data.smoothProgress == nil and defaults.smoothProgress or data.smoothProgress) and Enum.StatusBarInterpolation.ExponentialEaseOut or nil)
+    if self._snapToValue then
+        -- Do not animate from an old value when the bar appears
+        self._snapToValue = false
+        self.StatusBar:SetToTargetValue()
+    end
 
     -----------
 
@@ -753,6 +773,39 @@ function BarMixin:ApplyFillDirectionSettings(layoutName, data)
     end
 end
 
+-- The castbar style, or nil if the bar uses another style
+function BarMixin:GetCastbarStyle(data)
+    local styleName = data.maskAndBorderStyle or (self.defaults or {}).maskAndBorderStyle
+    local style = addonTable.maskAndBorderStyles[styleName]
+    return style and style.type == "castbar" and style or nil
+end
+
+-- Only touches the texture when it changes: layouts are applied again at the start of each fight
+function BarMixin:SetFillTexture(statusBar, texture, desaturated)
+    if statusBar._SCRB_fillTexture ~= texture then
+        statusBar:SetStatusBarTexture(texture)
+        statusBar._SCRB_fillTexture = texture
+    end
+    statusBar:GetStatusBarTexture():SetDesaturated(desaturated)
+end
+
+function BarMixin:ApplyCastbarStyle(style)
+    self.BackgroundFrame:ClearAllPoints()
+    self.Background:SetShown(not style)
+    self.CastbarBackground:SetShown(style ~= nil)
+    self.CastbarBorder:SetShown(style ~= nil)
+
+    if not style then
+        self.BackgroundFrame:SetAllPoints()
+        return
+    end
+
+    self.BackgroundFrame:SetPoint("TOPLEFT", style.thickness, -style.thickness)
+    self.BackgroundFrame:SetPoint("BOTTOMRIGHT", -style.thickness, style.thickness)
+    self.CastbarBackground:SetAtlas(style.background)
+    self.CastbarBorder:SetAtlas(style.border)
+end
+
 function BarMixin:ApplyMaskAndBorderSettings(layoutName, data)
     data = data or self:GetData(layoutName)
     if not data then return end
@@ -763,24 +816,37 @@ function BarMixin:ApplyMaskAndBorderSettings(layoutName, data)
     local style = addonTable.maskAndBorderStyles[styleName]
     if not style then return end
 
+    local castbarStyle = self:GetCastbarStyle(data)
+    self:ApplyCastbarStyle(castbarStyle)
+
     local width, height = self.StatusBar:GetSize()
     local verticalOrientation = self.StatusBar:GetOrientation() == "VERTICAL"
 
     if self.Mask then
-        self.StatusBar:GetStatusBarTexture():RemoveMaskTexture(self.Mask)
-        self.Background:RemoveMaskTexture(self.Mask)
+        if self._maskAttached then
+            self.StatusBar:GetStatusBarTexture():RemoveMaskTexture(self.Mask)
+            self.Background:RemoveMaskTexture(self.Mask)
+            self._maskAttached = false
+        end
         self.Mask:ClearAllPoints()
     else
         self.Mask = self.StatusBar:CreateMaskTexture()
     end
 
     self.Mask:SetTexture(style.mask or [[Interface\AddOns\SenseiClassResourceBar\Textures\Specials\white.png]])
-    self.Mask:SetPoint("CENTER", self.BackgroundFrame, "CENTER")
-    self.Mask:SetSize(verticalOrientation and height or width, verticalOrientation and width or height)
-    self.Mask:SetRotation(verticalOrientation and math.rad(90) or 0)
+    if castbarStyle then
+        -- The fill is a plain rectangle inside the border, so it needs no mask
+        self.Mask:SetAllPoints(self.BackgroundFrame)
+        self.Mask:SetRotation(0)
+    else
+        self.Mask:SetPoint("CENTER", self.BackgroundFrame, "CENTER")
+        self.Mask:SetSize(verticalOrientation and height or width, verticalOrientation and width or height)
+        self.Mask:SetRotation(verticalOrientation and math.rad(90) or 0)
 
-    self.StatusBar:GetStatusBarTexture():AddMaskTexture(self.Mask)
-    self.Background:AddMaskTexture(self.Mask)
+        self.StatusBar:GetStatusBarTexture():AddMaskTexture(self.Mask)
+        self.Background:AddMaskTexture(self.Mask)
+        self._maskAttached = true
+    end
 
     if style.type == "fixed" then
         self._bordersInfo = self._bordersInfo or {
@@ -925,9 +991,17 @@ function BarMixin:ApplyForegroundSettings(layoutName, data)
     local fgStyleName = data.foregroundStyle or defaults.foregroundStyle
     local fgTexture = LSM:Fetch(LSM.MediaType.STATUSBAR, fgStyleName)
 
+    local castbarStyle = self:GetCastbarStyle(data)
+    if castbarStyle then
+        fgTexture = castbarStyle.fill
+    end
+    -- The castbar fill is gold, remove that so the bar shows its own color
+    local desaturated = castbarStyle ~= nil
+
     local resource = self:GetResource()
     local color = self:GetBarColor(resource)
     if data.useResourceAtlas == true and (color.atlasElementName or color.atlas) then
+        desaturated = false
         if color.atlasElementName then
             if color.hasClassResourceVariant then
                 fgTexture = "UI-HUD-UnitFrame-Player-PortraitOn-ClassResource-Bar-"..color.atlasElementName
@@ -940,10 +1014,10 @@ function BarMixin:ApplyForegroundSettings(layoutName, data)
     end
 
     if fgTexture then
-        self.StatusBar:SetStatusBarTexture(fgTexture)
+        self:SetFillTexture(self.StatusBar, fgTexture, desaturated)
 
         for _, fragmentedPowerBar in ipairs(self.FragmentedPowerBars) do
-            fragmentedPowerBar:SetStatusBarTexture(fgTexture)
+            self:SetFillTexture(fragmentedPowerBar, fgTexture, desaturated)
         end
     end
 
@@ -1078,8 +1152,8 @@ function BarMixin:UpdateFragmentedPowerDisplay(layoutName, data, maxPower)
 
     local defaults = self.defaults or {}
 
-    local barWidth = self.Frame:GetWidth()
-    local barHeight = self.Frame:GetHeight()
+    local barWidth = self.StatusBar:GetWidth()
+    local barHeight = self.StatusBar:GetHeight()
     local fragmentedBarWidth = barWidth / maxPower
     local fragmentedBarHeight = barHeight / maxPower
 
@@ -1121,10 +1195,10 @@ function BarMixin:UpdateFragmentedPowerDisplay(layoutName, data, maxPower)
                 cpFrame:ClearAllPoints()
                 if self.StatusBar:GetOrientation() == "VERTICAL" then
                     cpFrame:SetSize(barWidth, fragmentedBarHeight)
-                    cpFrame:SetPoint("BOTTOM", self.Frame, "BOTTOM", 0, (pos - 1) * fragmentedBarHeight)
+                    cpFrame:SetPoint("BOTTOM", self.StatusBar, "BOTTOM", 0, (pos - 1) * fragmentedBarHeight)
                 else
                     cpFrame:SetSize(fragmentedBarWidth, barHeight)
-                    cpFrame:SetPoint("LEFT", self.Frame, "LEFT", (pos - 1) * fragmentedBarWidth, 0)
+                    cpFrame:SetPoint("LEFT", self.StatusBar, "LEFT", (pos - 1) * fragmentedBarWidth, 0)
                 end
 
                 cpFrame:SetMinMaxValues(0, 1)
@@ -1213,10 +1287,10 @@ function BarMixin:UpdateFragmentedPowerDisplay(layoutName, data, maxPower)
                 essFrame:ClearAllPoints()
                 if self.StatusBar:GetOrientation() == "VERTICAL" then
                     essFrame:SetSize(barWidth, fragmentedBarHeight)
-                    essFrame:SetPoint("BOTTOM", self.Frame, "BOTTOM", 0, (pos - 1) * fragmentedBarHeight)
+                    essFrame:SetPoint("BOTTOM", self.StatusBar, "BOTTOM", 0, (pos - 1) * fragmentedBarHeight)
                 else
                     essFrame:SetSize(fragmentedBarWidth, barHeight)
-                    essFrame:SetPoint("LEFT", self.Frame, "LEFT", (pos - 1) * fragmentedBarWidth, 0)
+                    essFrame:SetPoint("LEFT", self.StatusBar, "LEFT", (pos - 1) * fragmentedBarWidth, 0)
                 end
 
                 essFrame:SetMinMaxValues(0, 1)
@@ -1325,10 +1399,10 @@ function BarMixin:UpdateFragmentedPowerDisplay(layoutName, data, maxPower)
 
                 if self.StatusBar:GetOrientation() == "VERTICAL" then
                     runeFrame:SetSize(barWidth, fragmentedBarHeight)
-                    runeFrame:SetPoint("BOTTOM", self.Frame, "BOTTOM", 0, (pos - 1) * fragmentedBarHeight)
+                    runeFrame:SetPoint("BOTTOM", self.StatusBar, "BOTTOM", 0, (pos - 1) * fragmentedBarHeight)
                 else
                     runeFrame:SetSize(fragmentedBarWidth, barHeight)
-                    runeFrame:SetPoint("LEFT", self.Frame, "LEFT", (pos - 1) * fragmentedBarWidth, 0)
+                    runeFrame:SetPoint("LEFT", self.StatusBar, "LEFT", (pos - 1) * fragmentedBarWidth, 0)
                 end
 
                 runeFrame:SetMinMaxValues(0, 1)
@@ -1378,10 +1452,10 @@ function BarMixin:UpdateFragmentedPowerDisplay(layoutName, data, maxPower)
                 mwFrame:ClearAllPoints()
                 if self.StatusBar:GetOrientation() == "VERTICAL" then
                     mwFrame:SetSize(barWidth, fragmentedBarHeight)
-                    mwFrame:SetPoint("BOTTOM", self.Frame, "BOTTOM", 0, (pos - 1) * fragmentedBarHeight)
+                    mwFrame:SetPoint("BOTTOM", self.StatusBar, "BOTTOM", 0, (pos - 1) * fragmentedBarHeight)
                 else
                     mwFrame:SetSize(fragmentedBarWidth, barHeight)
-                    mwFrame:SetPoint("LEFT", self.Frame, "LEFT", (pos - 1) * fragmentedBarWidth, 0)
+                    mwFrame:SetPoint("LEFT", self.StatusBar, "LEFT", (pos - 1) * fragmentedBarWidth, 0)
                 end
 
                 mwFrame:SetMinMaxValues(0, 1)

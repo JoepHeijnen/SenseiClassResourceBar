@@ -75,7 +75,7 @@ addonTable.commonDefaults = {
     fontSize = 12,
     fontOutline = "OUTLINE",
     textAlign = "CENTER",
-    maskAndBorderStyle = "Thin",
+    maskAndBorderStyle = "Blizzard Castbar",
     borderColor = {r = 0, g = 0, b = 0, a = 1},
     backgroundStyle = "SCRB Semi-transparent",
     backgroundColor = {r = 1, g = 1, b = 1, a = 1},
@@ -309,10 +309,19 @@ addonTable.maskAndBorderStyles = {
         mask = [[Interface\AddOns\SenseiClassResourceBar\Textures\BarBorders\blizzard-classic-thin-mask.png]],
         border = LSM:Fetch(LSM.MediaType.BORDER, "SCRB Border Blizzard Classic Thin"),
     },
+    -- Draws the whole bar with the artwork of the default castbar. Replaces the foreground
+    -- and background style, unless the bar uses the resource atlas.
+    ["Blizzard Castbar"] = {
+        type = "castbar",
+        thickness = 2, -- Room for the border around the fill
+        border = "ui-castingbar-frame",
+        background = "ui-castingbar-background",
+        fill = "ui-castingbar-filling-standard",
+    },
     ["None"] = {},
     -- Add more styles here as needed
     -- ["style-name"] = {
-    --     type = "", -- texture or fixed. Other value will not be displayed (i.e hidden)
+    --     type = "", -- texture, fixed or castbar. Other value will not be displayed (i.e hidden)
     --     mask = "path/to/mask.png", -- Default to the whole status bar
     --     border = "path/to/border.png", -- Only for texture type
     --     thickness = 1, -- Only for fixed type

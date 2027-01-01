@@ -1,5 +1,9 @@
 # 🌀 **Sensei Class Resource Bar**
 
+> **This is a fork** of [Sensei Class Resource Bar](https://github.com/Snsei987/SenseiClassResourceBar) by Sensei (MIT license).
+> It adds the border style **Blizzard Castbar**, which draws the bars like the default Blizzard castbar, and uses it by default.
+> Pick another style in Edit Mode under *Bar Border*. It replaces the original addon and uses the same settings.
+
 [![GitHub Release](https://img.shields.io/github/v/release/Snsei987/SenseiClassResourceBar?style=for-the-badge)](https://github.com/Snsei987/SenseiClassResourceBar/releases/latest) ![CurseForge Game Versions](https://img.shields.io/curseforge/game-versions/1383623?style=for-the-badge&logo=battledotnet) [![CurseForge Downloads](https://img.shields.io/curseforge/dt/1383623?style=for-the-badge&logo=curseforge&label=Downloads)](https://www.curseforge.com/wow/addons/senseiclassresourcebar)
 
 **Sensei Class Resource Bar** is a lightweight, fully customizable resource display addon for World of Warcraft.  

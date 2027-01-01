@@ -1,5 +1,5 @@
 ## Interface: 120000, 120001, 120005, 120007, 120100, 120105, 120107
-## Title: Sensei Class Resource Bar
+## Title: Sensei Class Resource Bar (Castbar Style)
 ## Title-zhCN: Sensei职业资源条
 ## Notes: Separate resource bars for all classes
 ## Notes-deDE: Separate Ressourcenleisten für alle Klassen
@@ -9,9 +9,6 @@
 ## Version: @project-version@
 ## IconTexture: Interface\AddOns\SenseiClassResourceBar\Textures\icon-texture.png
 ## SavedVariables: SenseiClassResourceBarDB
-
-## X-Wago-ID: ANzk0V64
-## X-Curse-Project-ID: 1383623
 
 # Lib
 embeds.xml

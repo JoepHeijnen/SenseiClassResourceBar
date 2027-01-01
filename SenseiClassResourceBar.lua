@@ -3,11 +3,25 @@ local addonName, addonTable = ...
 ------------------------------------------------------------
 -- BAR FACTORY
 ------------------------------------------------------------
+-- Saved layouts keep their old border style, so switch them to the castbar style once.
+-- After that the style can be changed in Edit Mode as usual.
+local function UseCastbarStyleOnce(dbName)
+    local applied = SenseiClassResourceBarDB.castbarStyleApplied or {}
+    SenseiClassResourceBarDB.castbarStyleApplied = applied
+    if applied[dbName] then return end
+
+    for _, layout in pairs(SenseiClassResourceBarDB[dbName]) do
+        layout.maskAndBorderStyle = "Blizzard Castbar"
+    end
+    applied[dbName] = true
+end
+
 local function CreateBarInstance(config, parent, frameLevel)
     -- Initialize database
     if not SenseiClassResourceBarDB[config.dbName] then
         SenseiClassResourceBarDB[config.dbName] = {}
     end
+    UseCastbarStyleOnce(config.dbName)
 
     -- Create frame
     local bar = CreateFromMixins(config.mixin or addonTable.BarMixin)
